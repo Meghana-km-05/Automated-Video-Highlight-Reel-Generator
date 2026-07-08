@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8"><title>Distributed High-Speed Canvas</title>
+    <style>
+        body { margin: 0; background: #111; overflow: hidden; font-family: sans-serif; }
+        #canvas { display: block; cursor: crosshair; }
+        .badge { position: absolute; top: 15px; left: 15px; padding: 8px 14px; background: rgba(0,0,0,0.7); color: #fff; border-radius: 20px; font-size: 12px; border: 1px solid #333; }
+    </style>
+</head>
+<body>
+<div class="badge" id="netStatus">Network Node Status: Connecting...</div>
+<canvas id="canvas"></canvas>
+
+<script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const netStatus = document.getElementById('netStatus');
+    
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+
+    let drawing = false;
+    let ws = new WebSocket("ws://127.0.0.1:8000/ws/draw");
+
+    ws.onopen = () => netStatus.textContent = "Network Node Status: Synchronized Live";
+    ws.onclose = () => netStatus.textContent = "Network Node Status: Closed/Disconnected";
+
+    ws.onmessage = (event) => {
+        const payload = JSON.parse(event.data);
+        if (payload.type === "draw") {
+            drawVector(payload.data, false);
+        } else if (payload.type === "history") {
+            payload.data.forEach(d => drawVector(d, false));
+        }
+    };
+
+    function drawVector(data, emit = true) {
+        ctx.lineWidth = 3;
+        ctx.lineCap = "round";
+        ctx.strokeStyle = data.color || "#00ffcc";
+        
+        ctx.beginPath();
+        ctx.moveTo(data.x0, data.y0);
+        ctx.lineTo(data.x1, data.y1);
+        ctx.stroke();
+
+        if (emit && ws.readyState === WebSocket.OPEN) {
+            ws.send(json.dumps({ type: "draw", data: data }));
+        }
+    }
+
+    let lastX = 0, lastY = 0;
+    canvas.addEventListener('mousedown', (e) => { drawing = true; [lastX, lastY] = [e.clientX, e.clientY]; });
+    canvas.addEventListener('mouseup', () => drawing = false);
+    
+    canvas.addEventListener('mousemove', (e) => {
+        if (!drawing) return;
+        const vector = { x0: lastX, y0: lastY, x1: e.clientX, y1: e.clientY, color: "#00ffcc" };
+        drawVector(vector, true);
+        [lastX, lastY] = [e.clientX, e.clientY];
+    });
+</script>
+</body>
+</html>
